@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shared-Pool MoE — Rompere il collo di bottiglia HBM in decode</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #fbfbfa;
+    --surface: #ffffff;
+    --ink: #16181d;
+    --muted: #5a6270;
+    --border: #e5e7eb;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --emerald: #059669;
+    --emerald-soft: #ecfdf5;
+    --coral: #dc2626;
+    --amber: #d97706;
+    --purple: #7c3aed;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --serif: "Iowan Old Style", "Georgia", "Times New Roman", serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding: 24px 16px 40px;
+  }
+
+  .page {
+    max-width: 960px;
+    margin: 0 auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 32px 26px;
+    box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
+  }
+
+  /* Header */
+  header {
+    border-bottom: 1.5px solid var(--ink);
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  h1 {
+    font-family: var(--serif);
+    font-size: 25px;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 5px;
+    max-width: 680px;
+  }
+  .meta {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.55;
+  }
+
+  /* KPI Strip */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+  }
+  .kpi-val {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.15;
+  }
+  .kpi-val.blue { color: var(--accent); }
+  .kpi-val.green { color: var(--emerald); }
+  .kpi-val.purple { color: var(--purple); }
+  .kpi-lbl {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Sections & Grid */
+  h2 {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  h2 .num {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    background: var(--ink);
+    color: #fff;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .grid-2-eq {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px 14px;
+    background: #fff;
+  }
+  .card p {
+    font-size: 12.5px;
+    color: #2b303b;
+    margin-bottom: 7px;
+  }
+  .card p:last-child { margin-bottom: 0; }
+
+  .formula {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+    padding: 6px 10px;
+    border-radius: 4px;
+    margin: 7px 0;
+    color: #1e3a8a;
+  }
+
+  .callout {
+    background: var(--emerald-soft);
+    border: 1px solid #a7f3d0;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 12px;
+    color: #064e3b;
+    margin-top: 8px;
+  }
+  .callout strong { color: #065f46; }
+
+  /* Compact Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.3px;
+    margin-top: 6px;
+  }
+  th, td {
+    padding: 4.5px 6px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+  }
+  th:first-child, td:first-child { text-align: left; }
+  th {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: var(--bg);
+    font-weight: 600;
+  }
+  tr.hl td {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  tr.hl-green td {
+    background: var(--emerald-soft);
+    font-weight: 600;
+  }
+  .mono { font-family: var(--mono); }
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+  .b-blue { background: #dbeafe; color: #1d4ed8; }
+  .b-green { background: #d1fae5; color: #047857; }
+  .b-gray { background: #f3f4f6; color: #4b5563; }
+
+  .svg-wrap {
+    width: 100%;
+    overflow: hidden;
+  }
+  svg { display: block; width: 100%; height: auto; }
+
+  .takeaways {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .tk {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11.8px;
+  }
+  .tk strong {
+    display: block;
+    font-size: 11.8px;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+
+  footer {
+    margin-top: 14px;
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  @media (max-width: 760px) {
+    .kpis, .grid-2, .grid-2-eq, .takeaways { grid-template-columns: 1fr; }
+    .page { padding: 18px 16px; }
+  }
+
+  @media print {
+    @page { size: A4; margin: 10mm; }
+    body { background: #fff; padding: 0; font-size: 11.5px; }
+    .page { border: none; box-shadow: none; padding: 0; max-width: 100%; }
+    .card, .kpi, .tk { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<nav aria-label="Back" style="max-width:960px;margin:0 auto 14px;font:600 13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"><a href="index.html" style="color:inherit;opacity:.7;text-decoration:none;">‹ Research · Luca Miglioli</a></nav>
+<article class="page">
+
+  <!-- HEADER -->
+  <header>
+    <div>
+      <div class="kicker">Research Note &middot; LLM Systems &amp; Architecture</div>
+      <h1>Shared-Pool MoE: Spostare i Pesi degli Esperti in L2/SRAM</h1>
+      <p class="subtitle">
+        Sostituire i pesi indipendenti dei Mixture-of-Experts con una <strong>base condivisa cross-layer</strong> + core per-esperto compatti riduce il traffico HBM in decode fino a <strong>3.45&times;</strong>, batte MoE standard a parit&agrave; di banda (<strong>-5.4 PPL</strong>) e, abbinata ad <em>ancore Dense 3:1</em>, abilita l'upcycling di modelli pre-addestrati (Qwen3.5).
+      </p>
+    </div>
+    <div class="meta">
+      Dicembre 2026<br/>
+      JAX &middot; PyTorch &middot; Triton<br/>
+      T4 / L4 / RTX 5070 Ti
+    </div>
+  </header>
+
+  <!-- KPI STRIP -->
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-val blue">3.45&times;</div>
+      <div class="kpi-lbl">Speedup decode Triton L2-Pin su L4 (1.49 ms vs 5.13 ms)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val green">-5.40 PPL</div>
+      <div class="kpi-lbl">FineWeb-Edu @ 80M vs Std MoE iso-SRAM (50.69 vs 56.09)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val purple">1.41 MB</div>
+      <div class="kpi-lbl">Pool condiviso (no-window) che sta interamente in L2</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">2.02&times; PPL</div>
+      <div class="kpi-lbl">Hybrid 3:1 vs All-MoE su Qwen3.5-0.8B (+6.5% Avg4)</div>
+    </div>
+  </section>
+
+  <!-- SECTION 1: IDEA + TRITON KERNEL -->
+  <section class="grid-2">
+    <div class="card">
+      <h2><span class="num">01</span> L'Idea: Base Condivisa in L2 + Core Per-Esperto</h2>
+      <p>
+        In inferenza autoregressiva (<code>bs=1</code>), i modelli MoE sono totalmente <em>memory-bandwidth bound</em>: a ogni token la GPU legge centinaia di MB di pesi esperti da HBM per fare pochissimi FLOP. Invece di memorizzare matrici indipendenti per ogni esperto e ogni layer, fattorizziamo ogni esperto <em>i</em> attraverso un <strong>pool condiviso tra gruppi di layer</strong>:
+      </p>
+      <div class="formula">
+        W_i = T_i &middot; W_pool[S_i, :] &nbsp;&nbsp; (W_pool &isin; &Ropf;<sup>P&times;d</sup> in L2/SRAM; T_i piccolo core per-esperto)
+      </div>
+      <p>
+        Il pool <code>W_pool</code> (1.4–9 MB in BF16, o &lt;1–32 MB in Q4) viene caricato <strong>una sola volta in L2/SRAM</strong> e riusato da tutti gli esperti e da tutti i layer del gruppo; dalla HBM si leggono solo i piccoli core <code>T_i</code>. Nell'upcycling di LLM pre-addestrati, mantenere <strong>1 layer Dense FFN ogni 4</strong> (sui layer Full-Attention) spezza l'accumulo di errore residuo.
+      </p>
+      <!-- Mini Architecture Diagram SVG -->
+      <div class="svg-wrap" style="margin-top:6px;">
+        <svg viewBox="0 0 510 86" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+          </defs>
+          <!-- Input -->
+          <rect x="2" y="24" width="54" height="36" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+          <text x="29" y="40" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#1e293b">x (d)</text>
+          <text x="29" y="52" text-anchor="middle" font-family="sans-serif" font-size="8.5" fill="#64748b">token</text>
+          <line x1="56" y1="42" x2="78" y2="42" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+
+          <!-- Shared Pool in L2 -->
+          <rect x="82" y="10" width="128" height="64" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+          <text x="146" y="27" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#1d4ed8">W_pool (L2 / SRAM)</text>
+          <text x="146" y="41" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#1e40af">1.4 – 9 MB condivisi</text>
+          <text x="146" y="55" text-anchor="middle" font-family="sans-serif" font-size="8.5" fill="#3b82f6">Riusato su 4–12 layer</text>
+          <text x="146" y="67" text-anchor="middle" font-family="monospace" font-size="8" fill="#1d4ed8">z = x &middot; W_pool^T (rank R)</text>
+          <line x1="210" y1="42" x2="232" y2="42" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+
+          <!-- Compact Expert Cores -->
+          <rect x="236" y="10" width="126" height="64" rx="7" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+          <text x="299" y="27" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#047857">Top-k Expert Cores</text>
+          <text x="299" y="41" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#065f46">SwiGLU in spazio R</text>
+          <text x="299" y="55" text-anchor="middle" font-family="sans-serif" font-size="8.5" fill="#059669">Solo T_i letti da HBM</text>
+          <text x="299" y="67" text-anchor="middle" font-family="monospace" font-size="8" fill="#047857">2.1&times; – 3.5&times; meno HBM</text>
+          <line x1="362" y1="42" x2="384" y2="42" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+
+          <!-- 3:1 Dense Anchor -->
+          <rect x="388" y="10" width="118" height="64" rx="7" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="4 2"/>
+          <text x="447" y="27" text-anchor="middle" font-family="sans-serif" font-size="9.8" font-weight="700" fill="#6d28d9">3:1 Dense Anchor</text>
+          <text x="447" y="41" text-anchor="middle" font-family="monospace" font-size="9" fill="#5b21b6">Ogni 4&deg; layer (Full-Attn)</text>
+          <text x="447" y="55" text-anchor="middle" font-family="sans-serif" font-size="8.5" fill="#7c3aed">Full-rank FFN su HBM</text>
+          <text x="447" y="67" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#6d28d9">Stoppa error drift</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- TRITON KERNEL BENCHMARK -->
+    <div class="card">
+      <h2><span class="num">02</span> Decode Reale: Triton + CUDA Graphs (L4)</h2>
+      <p>
+        Kernel Triton zero-copy indexed-GEMV con <strong>L2 cache pinning</strong> (33 MB su L4, <code>12L, d=2048, d_ff=1024, bs=1</code>). Latenza misurata end-to-end sui 12 layer MoE:
+      </p>
+      <div class="svg-wrap">
+        <svg viewBox="0 0 380 182" xmlns="http://www.w3.org/2000/svg">
+          <!-- Gridlines -->
+          <line x1="138" y1="14" x2="138" y2="156" stroke="#cbd5e1" stroke-width="1"/>
+          <line x1="181" y1="14" x2="181" y2="156" stroke="#f1f5f9" stroke-width="1"/>
+          <line x1="224" y1="14" x2="224" y2="156" stroke="#f1f5f9" stroke-width="1"/>
+          <line x1="267" y1="14" x2="267" y2="156" stroke="#f1f5f9" stroke-width="1"/>
+          <line x1="310" y1="14" x2="310" y2="156" stroke="#f1f5f9" stroke-width="1"/>
+          <line x1="353" y1="14" x2="353" y2="156" stroke="#f1f5f9" stroke-width="1"/>
+
+          <!-- Bar 1: std_moe_k8 = 5.133 ms -->
+          <text x="132" y="33" text-anchor="end" font-family="monospace" font-size="9.5" fill="#334155">std_moe_k8 (1152 MB)</text>
+          <rect x="138" y="21" width="215" height="17" rx="3" fill="#94a3b8"/>
+          <text x="357" y="33" font-family="monospace" font-size="9.5" font-weight="700" fill="#334155">5.13ms</text>
+
+          <!-- Bar 2: std_moe_k4 = 2.724 ms -->
+          <text x="132" y="61" text-anchor="end" font-family="monospace" font-size="9.5" fill="#334155">std_moe_k4 (576 MB)</text>
+          <rect x="138" y="49" width="114" height="17" rx="3" fill="#64748b"/>
+          <text x="257" y="61" font-family="monospace" font-size="9.5" font-weight="700" fill="#334155">2.72ms (1.88&times;)</text>
+
+          <!-- Bar 3: per_layer_pool = 1.811 ms -->
+          <text x="132" y="89" text-anchor="end" font-family="monospace" font-size="9.5" fill="#334155">per_layer r=256</text>
+          <rect x="138" y="77" width="76" height="17" rx="3" fill="#60a5fa"/>
+          <text x="219" y="89" font-family="monospace" font-size="9.5" fill="#1e40af">1.81ms (2.83&times;)</text>
+
+          <!-- Bar 4: cross_3grp r=256 L2Pin = 1.812 ms -->
+          <text x="132" y="117" text-anchor="end" font-family="monospace" font-size="9.5" font-weight="700" fill="#1d4ed8">3grp r=256 L2Pin</text>
+          <rect x="138" y="105" width="76" height="17" rx="3" fill="#2563eb"/>
+          <text x="219" y="117" font-family="monospace" font-size="9.5" font-weight="700" fill="#1d4ed8">1.81ms (2.83&times;)</text>
+
+          <!-- Bar 5: cross_3grp r=128 L2Pin = 1.486 ms -->
+          <text x="132" y="145" text-anchor="end" font-family="monospace" font-size="9.5" font-weight="700" fill="#047857">3grp r=128 L2Pin</text>
+          <rect x="138" y="133" width="62" height="17" rx="3" fill="#059669"/>
+          <text x="205" y="145" font-family="monospace" font-size="9.5" font-weight="700" fill="#047857">1.49ms (3.45&times;)</text>
+
+          <!-- X axis ticks -->
+          <text x="138" y="170" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">0</text>
+          <text x="181" y="170" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">1ms</text>
+          <text x="224" y="170" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">2ms</text>
+          <text x="267" y="170" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">3ms</text>
+          <text x="310" y="170" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">4ms</text>
+          <text x="353" y="170" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">5ms</text>
+        </svg>
+      </div>
+      <p style="font-size:11.5px; color:var(--muted);">
+        A <code>r=128</code> il traffico HBM scende da 1152 MB a <strong>72 MB (-16&times;)</strong>; a <code>1.49 ms</code> il kernel diventa launch/compute-limited su L4 (<strong>3.45&times; vs k=8</strong>, <strong>1.83&times; vs k=4</strong>).
+      </p>
+    </div>
+  </section>
+
+  <!-- SECTION 2: 8-WAY FROM-SCRATCH ABLATION -->
+  <section class="card" style="margin-bottom:16px;">
+    <h2><span class="num">03</span> Ablation Controllata From-Scratch (8 Varianti, Pure JAX, FineWeb-Edu)</h2>
+    <p>
+      12L, <code>d=768</code>, QK-Norm, FlashAttention, Muon+AdamW, <code>seed=42</code>. Obiettivo: isolare <em>quale ingrediente</em> porta il guadagno (condivisione del pool vs. low-rank vs. sliding window vs. numero di esperti). Tutte le varianti valutate a <strong>80M token</strong> (e i modelli grandi fino a 160M).
+    </p>
+    <div class="grid-2-eq" style="margin-bottom:8px; margin-top:8px;">
+      <!-- Plot A: Active SRAM HBM vs FW PPL @ 80M (Pareto) -->
+      <div class="svg-wrap">
+        <svg viewBox="0 0 430 205" xmlns="http://www.w3.org/2000/svg">
+          <text x="225" y="13" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#1e293b">Pareto @ 80M Token: HBM Attiva (M params) vs FW PPL &darr;</text>
+          <!-- Plot area: x=[52..410] (Active 10M..38M), y=[24..172] (PPL 48..58) -->
+          <!-- Grid -->
+          <line x1="52" y1="24" x2="410" y2="24" stroke="#f1f5f9"/>
+          <line x1="52" y1="53.6" x2="410" y2="53.6" stroke="#f1f5f9"/>
+          <line x1="52" y1="83.2" x2="410" y2="83.2" stroke="#f1f5f9"/>
+          <line x1="52" y1="112.8" x2="410" y2="112.8" stroke="#f1f5f9"/>
+          <line x1="52" y1="142.4" x2="410" y2="142.4" stroke="#f1f5f9"/>
+          <line x1="52" y1="172" x2="410" y2="172" stroke="#cbd5e1"/>
+          <line x1="52" y1="24" x2="52" y2="172" stroke="#cbd5e1"/>
+
+          <!-- Y labels (58 top -> 48 bottom: y = 24 + (58-ppl)/10 * 148) -->
+          <text x="46" y="27" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">58</text>
+          <text x="46" y="57" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">56</text>
+          <text x="46" y="86" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">54</text>
+          <text x="46" y="116" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">52</text>
+          <text x="46" y="145" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">50</text>
+          <text x="46" y="175" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">48</text>
+
+          <!-- X labels (10M -> 38M: x = 52 + (act-10)/28 * 358) -->
+          <text x="77.6" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">12M</text>
+          <text x="154.3" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">18M</text>
+          <text x="231.0" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">24M</text>
+          <text x="307.7" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">30M</text>
+          <text x="384.4" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">36M</text>
+          <text x="231" y="199" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#64748b">Parametri MoE attivi letti da HBM (M)</text>
+
+          <!-- Pareto Frontier dashed line: no_window (11.8, 50.69) -> 1grp_p2048_r256 (18.87, 49.81) -->
+          <polyline points="75.0,132.2 165.4,145.2" fill="none" stroke="#059669" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+          <!-- Gap arrow between std_e160_sram_match (82.6, 52.3) and 3grp_no_window (75.0, 132.2) -->
+          <line x1="82.6" y1="59" x2="82.6" y2="126" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="2 2"/>
+          <text x="90" y="92" font-family="monospace" font-size="9" font-weight="700" fill="#dc2626">-5.40 PPL</text>
+          <text x="90" y="103" font-family="sans-serif" font-size="8.2" fill="#64748b">stessa HBM!</text>
+
+          <!-- Points -->
+          <!-- std_e160_sram_match: 12.39M, 56.09 -> x=82.6, y=52.3 -->
+          <circle cx="82.6" cy="52.3" r="5" fill="#dc2626"/>
+          <text x="91" y="50" font-family="monospace" font-size="8.8" font-weight="700" fill="#dc2626">std_sram_match (56.09)</text>
+
+          <!-- indep_lowrank_e160: 35.39M, 55.31 -> x=376.6, y=63.8 -->
+          <circle cx="376.6" cy="63.8" r="5" fill="#d97706"/>
+          <text x="370" y="54" text-anchor="end" font-family="monospace" font-size="8.5" fill="#b45309">indep_lowrank (55.31, 3&times; HBM)</text>
+
+          <!-- std_e160_d128: 28.31M, 52.91 -> x=286.1, y=99.3 -->
+          <circle cx="286.1" cy="99.3" r="5" fill="#64748b"/>
+          <text x="286" y="90" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#475569">std_d128 (52.91, 2.4&times; HBM)</text>
+
+          <!-- 1grp_e160: 11.80M, 51.46 -> x=75.0, y=120.8 -->
+          <circle cx="75.0" cy="120.8" r="4.2" fill="#60a5fa"/>
+          <!-- 3grp_e160: 11.80M, 51.36 -> x=75.0, y=122.3 -->
+          <circle cx="75.0" cy="122.3" r="4.5" fill="#2563eb"/>
+          <text x="150" y="121" font-family="monospace" font-size="8.5" fill="#1d4ed8">3grp/1grp_e160 (51.36–51.46)</text>
+          <line x1="80" y1="121.5" x2="146" y2="119" stroke="#93c5fd" stroke-width="1"/>
+
+          <!-- 1grp_e100_k5_p2048_r256: 11.80M, 50.94 -> x=75.0, y=128.5 -->
+          <circle cx="75.0" cy="128.5" r="4.8" fill="#7c3aed"/>
+
+          <!-- 3grp_e160_no_window: 11.80M, 50.69 -> x=75.0, y=132.2 -->
+          <circle cx="75.0" cy="132.2" r="5.5" fill="#059669" stroke="#fff" stroke-width="1.2"/>
+          <text x="84" y="144" font-family="monospace" font-size="8.8" font-weight="700" fill="#047857">no_window 1.4MB (50.69) &amp; e100_r256 (50.94)</text>
+
+          <!-- 1grp_p2048_r256: 18.87M, 49.81 -> x=165.4, y=145.2 -->
+          <circle cx="165.4" cy="145.2" r="5.5" fill="#0f766e" stroke="#fff" stroke-width="1.2"/>
+          <text x="174" y="158" font-family="monospace" font-size="8.8" font-weight="700" fill="#0f766e">1grp_p2048_r256 (49.81, #1)</text>
+        </svg>
+      </div>
+
+      <!-- Plot B: Learning Curves 20M -> 80M -->
+      <div class="svg-wrap">
+        <svg viewBox="0 0 430 205" xmlns="http://www.w3.org/2000/svg">
+          <text x="225" y="13" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#1e293b">Curve FineWeb-Edu PPL (20M &rarr; 80M Token)</text>
+          <!-- x=[52..405]: 20M=52, 40M=169.7, 60M=287.3, 80M=405 -->
+          <!-- y=[24..172]: PPL 45..160 -> y = 24 + (160-ppl)/115 * 148 -->
+          <line x1="52" y1="24" x2="405" y2="24" stroke="#f1f5f9"/>
+          <line x1="52" y1="62.6" x2="405" y2="62.6" stroke="#f1f5f9"/>
+          <line x1="52" y1="101.2" x2="405" y2="101.2" stroke="#f1f5f9"/>
+          <line x1="52" y1="139.8" x2="405" y2="139.8" stroke="#f1f5f9"/>
+          <line x1="52" y1="172" x2="405" y2="172" stroke="#cbd5e1"/>
+          <line x1="52" y1="24" x2="52" y2="172" stroke="#cbd5e1"/>
+
+          <text x="46" y="27" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">160</text>
+          <text x="46" y="66" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">130</text>
+          <text x="46" y="104" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">100</text>
+          <text x="46" y="143" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">70</text>
+          <text x="46" y="175" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">45</text>
+
+          <text x="52" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">20M</text>
+          <text x="169.7" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">40M</text>
+          <text x="287.3" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">60M</text>
+          <text x="405" y="185" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#64748b">80M</text>
+          <text x="228" y="199" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#64748b">Token di pretraining (FineWeb-Edu)</text>
+
+          <!-- std_e160_sram_match: 152.45(33.7), 81.52(125.0), 62.55(149.4), 56.09(157.7) -->
+          <polyline points="52,33.7 169.7,125.0 287.3,149.4 405,157.7" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 2"/>
+          <!-- std_e160_d128: 135.13(56.0), 77.73(129.9), 61.85(150.3), 52.91(161.8) -->
+          <polyline points="52,56.0 169.7,129.9 287.3,150.3 405,161.8" fill="none" stroke="#64748b" stroke-width="1.8" stroke-dasharray="2 2"/>
+          <!-- indep_lowrank: 128.42(64.6), 80.29(126.6), 64.54(146.9), 55.31(158.7) -->
+          <polyline points="52,64.6 169.7,126.6 287.3,146.9 405,158.7" fill="none" stroke="#d97706" stroke-width="1.6"/>
+          <!-- 3grp_e160: 116.48(80.0), 72.20(137.0), 56.81(156.8), 51.36(163.8) -->
+          <polyline points="52,80.0 169.7,137.0 287.3,156.8 405,163.8" fill="none" stroke="#2563eb" stroke-width="2"/>
+          <!-- 3grp_no_window: 114.25(82.9), 71.01(138.5), 56.01(157.8), 50.69(164.7) -->
+          <polyline points="52,82.9 169.7,138.5 287.3,157.8 405,164.7" fill="none" stroke="#059669" stroke-width="2.2"/>
+          <!-- 1grp_p2048_r256: 115.14(81.7), 70.45(139.2), 55.35(158.7), 49.81(165.8) -->
+          <polyline points="52,81.7 169.7,139.2 287.3,158.7 405,165.8" fill="none" stroke="#0f766e" stroke-width="2.2"/>
+
+          <!-- Legend box -->
+          <rect x="206" y="28" width="194" height="84" rx="5" fill="#ffffff" fill-opacity="0.94" stroke="#e2e8f0"/>
+          <line x1="214" y1="40" x2="230" y2="40" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 2"/>
+          <text x="235" y="43" font-family="monospace" font-size="8.5" fill="#334155">std_sram_match (56.09)</text>
+
+          <line x1="214" y1="53" x2="230" y2="53" stroke="#d97706" stroke-width="1.8"/>
+          <text x="235" y="56" font-family="monospace" font-size="8.5" fill="#334155">indep_lowrank (55.31)</text>
+
+          <line x1="214" y1="66" x2="230" y2="66" stroke="#64748b" stroke-width="1.8" stroke-dasharray="2 2"/>
+          <text x="235" y="69" font-family="monospace" font-size="8.5" fill="#334155">std_d128 2.4&times;HBM (52.91)</text>
+
+          <line x1="214" y1="79" x2="230" y2="79" stroke="#2563eb" stroke-width="2"/>
+          <text x="235" y="82" font-family="monospace" font-size="8.5" fill="#334155">3grp_e160 (51.36)</text>
+
+          <line x1="214" y1="92" x2="230" y2="92" stroke="#059669" stroke-width="2.2"/>
+          <text x="235" y="95" font-family="monospace" font-size="8.5" font-weight="700" fill="#047857">no_window 1.4MB (50.69)</text>
+
+          <line x1="214" y1="105" x2="230" y2="105" stroke="#0f766e" stroke-width="2.2"/>
+          <text x="235" y="108" font-family="monospace" font-size="8.5" font-weight="700" fill="#0f766e">1grp_p2048_r256 (49.81)</text>
+        </svg>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Variante (12L, d=768, QK-Norm)</th>
+          <th>Tot / Act HBM</th>
+          <th>Pool BF16</th>
+          <th>FW PPL @80M</th>
+          <th>WT2 PPL @80M</th>
+          <th>Note chiave</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="hl-green">
+          <td>1grp_p2048_r256 <span class="badge b-green">#1</span></td>
+          <td class="mono">449M / 18.9M</td>
+          <td class="mono">6.00 MB</td>
+          <td class="mono">49.81</td>
+          <td class="mono">144.05</td>
+          <td>Rank pi&ugrave; alto (r=256), miglior PPL assoluto @ 80M</td>
+        </tr>
+        <tr class="hl">
+          <td>3grp_e160_no_window <span class="badge b-blue">Best Iso-HBM</span></td>
+          <td class="mono">305M / 11.8M</td>
+          <td class="mono">1.41 MB</td>
+          <td class="mono">50.69</td>
+          <td class="mono">147.28</td>
+          <td>Batte sliding window, <strong>34.1k tok/s</strong> (2.9&times; pi&ugrave; veloce)</td>
+        </tr>
+        <tr>
+          <td>1grp_e100_k5_p2048_r256</td>
+          <td class="mono">307M / 11.8M</td>
+          <td class="mono">6.00 MB</td>
+          <td class="mono">50.94</td>
+          <td class="mono">145.41</td>
+          <td>Iso-parametri con r=256, meno esperti, +50% velocit&agrave; su L4</td>
+        </tr>
+        <tr>
+          <td>3grp_e160 / 1grp_e160</td>
+          <td class="mono">309M / 11.8M</td>
+          <td class="mono">9.0 / 3.0 MB</td>
+          <td class="mono">51.36 / 51.46</td>
+          <td class="mono">143.22 / 143.09</td>
+          <td>1 solo pool globale su 12L pareggia 3 gruppi</td>
+        </tr>
+        <tr>
+          <td>std_e160_d128 (upper bound)</td>
+          <td class="mono">635M / 28.3M</td>
+          <td class="mono">0 MB</td>
+          <td class="mono">52.91 <span class="badge b-gray">39.6@160M</span></td>
+          <td class="mono">154.69</td>
+          <td>2.4&times; HBM attiva; battuto a 80M dallo Shared-Pool!</td>
+        </tr>
+        <tr>
+          <td>indep_lowrank_e160 (controllo)</td>
+          <td class="mono">776M / 35.4M</td>
+          <td class="mono">0 MB</td>
+          <td class="mono">55.31 <span class="badge b-gray">40.9@160M</span></td>
+          <td class="mono">158.37</td>
+          <td>Dimostra che il guadagno viene dal <strong>pool</strong>, non dal low-rank</td>
+        </tr>
+        <tr>
+          <td>std_e160_sram_match (baseline)</td>
+          <td class="mono">316M / 12.4M</td>
+          <td class="mono">0 MB</td>
+          <td class="mono">56.09</td>
+          <td class="mono">171.83</td>
+          <td>Match esatto parametri/HBM: <strong>-5.40 FW / -28.7 WT2 PPL</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- SECTION 3: QWEN3.5 UPCYCLING & HYBRID 3:1 BENCHMARKS -->
+  <section class="grid-2">
+    <div class="card">
+      <h2><span class="num">04</span> Upcycling Qwen3.5-0.8B: Hybrid 3:1 vs All-MoE</h2>
+      <p>
+        Dopo i test su Qwen3.5-9B (dove convertire tutti i 32 layer causava forte compounding dell'errore residuo), abbiamo testato un <strong>ibrido alternato 3:1</strong> su <code>Qwen/Qwen3.5-0.8B-Base</code>: <strong>6 ancore Dense FFN</strong> sui layer Full-Attention <code>{3,7,11,15,19,23}</code> + 18 layer Shared-Pool MoE (<code>P=R=512</code>, <code>0.5 MB@Q4</code>/gruppo, init SVD, MuonClip S1 + Top-64 KL &amp; LoRA S2 — soli <strong>2.46M token</strong> totali).
+      </p>
+      <div class="svg-wrap" style="margin-top:4px;">
+        <svg viewBox="0 0 470 176" xmlns="http://www.w3.org/2000/svg">
+          <!-- Y grid: 0% to 80% -> y = 148 - (val/80)*126 -->
+          <line x1="36" y1="22" x2="462" y2="22" stroke="#f1f5f9"/>
+          <line x1="36" y1="53.5" x2="462" y2="53.5" stroke="#f1f5f9"/>
+          <line x1="36" y1="85" x2="462" y2="85" stroke="#f1f5f9"/>
+          <line x1="36" y1="116.5" x2="462" y2="116.5" stroke="#f1f5f9"/>
+          <line x1="36" y1="148" x2="462" y2="148" stroke="#cbd5e1"/>
+
+          <text x="31" y="25" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">80%</text>
+          <text x="31" y="56" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">60%</text>
+          <text x="31" y="88" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">40%</text>
+          <text x="31" y="119" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">20%</text>
+          <text x="31" y="151" text-anchor="end" font-family="monospace" font-size="8.5" fill="#64748b">0%</text>
+
+          <!-- Legend -->
+          <rect x="44" y="4" width="10" height="8" rx="2" fill="#94a3b8"/>
+          <text x="58" y="11" font-family="sans-serif" font-size="9" fill="#334155">Dense Teacher (1.0&times; HBM)</text>
+          <rect x="190" y="4" width="10" height="8" rx="2" fill="#2563eb"/>
+          <text x="204" y="11" font-family="sans-serif" font-size="9" font-weight="700" fill="#1d4ed8">Hybrid 3:1 (2.1&times; meno HBM)</text>
+          <rect x="346" y="4" width="10" height="8" rx="2" fill="#f59e0b"/>
+          <text x="360" y="11" font-family="sans-serif" font-size="9" fill="#b45309">All-24 MoE (3.4&times;)</text>
+
+          <!-- Group 1: ARC-Easy (60.7, 42.0, 27.3) -->
+          <rect x="52" y="52.4" width="18" height="95.6" rx="2" fill="#94a3b8"/>
+          <rect x="72" y="81.9" width="18" height="66.1" rx="2" fill="#2563eb"/>
+          <rect x="92" y="105.0" width="18" height="43.0" rx="2" fill="#f59e0b"/>
+          <text x="81" y="78" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#1d4ed8">42.0</text>
+          <text x="101" y="101" text-anchor="middle" font-family="monospace" font-size="8" fill="#b45309">27.3</text>
+          <text x="81" y="162" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#334155">ARC-Easy</text>
+
+          <!-- Group 2: HellaSwag (50.0, 34.0, 28.7) -->
+          <rect x="136" y="69.3" width="18" height="78.7" rx="2" fill="#94a3b8"/>
+          <rect x="156" y="94.5" width="18" height="53.5" rx="2" fill="#2563eb"/>
+          <rect x="176" y="102.8" width="18" height="45.2" rx="2" fill="#f59e0b"/>
+          <text x="165" y="91" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#1d4ed8">34.0</text>
+          <text x="185" y="99" text-anchor="middle" font-family="monospace" font-size="8" fill="#b45309">28.7</text>
+          <text x="165" y="162" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#334155">HellaSwag</text>
+
+          <!-- Group 3: BoolQ (76.7, 64.0, 64.7) -->
+          <rect x="220" y="27.2" width="18" height="120.8" rx="2" fill="#94a3b8"/>
+          <rect x="240" y="47.2" width="18" height="100.8" rx="2" fill="#2563eb"/>
+          <rect x="260" y="46.1" width="18" height="101.9" rx="2" fill="#f59e0b"/>
+          <text x="249" y="43" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#1d4ed8">64.0</text>
+          <text x="269" y="42" text-anchor="middle" font-family="monospace" font-size="8" fill="#b45309">64.7</text>
+          <text x="249" y="162" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#334155">BoolQ</text>
+
+          <!-- Group 4: PIQA (71.3, 63.3, 56.7) -->
+          <rect x="304" y="35.7" width="18" height="112.3" rx="2" fill="#94a3b8"/>
+          <rect x="324" y="48.3" width="18" height="99.7" rx="2" fill="#2563eb"/>
+          <rect x="344" y="58.7" width="18" height="89.3" rx="2" fill="#f59e0b"/>
+          <text x="333" y="44" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#1d4ed8">63.3</text>
+          <text x="353" y="55" text-anchor="middle" font-family="monospace" font-size="8" fill="#b45309">56.7</text>
+          <text x="333" y="162" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" fill="#334155">PIQA</text>
+
+          <!-- Group 5: Avg4 (64.7, 50.8, 44.3) -->
+          <rect x="388" y="46.1" width="18" height="101.9" rx="2" fill="#64748b"/>
+          <rect x="408" y="68.0" width="18" height="80.0" rx="2" fill="#059669"/>
+          <rect x="428" y="78.2" width="18" height="69.8" rx="2" fill="#d97706"/>
+          <text x="417" y="64" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#047857">50.8</text>
+          <text x="437" y="74" text-anchor="middle" font-family="monospace" font-size="8" fill="#b45309">44.3</text>
+          <text x="417" y="162" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="700" fill="#111827">Avg 4-Task</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">05</span> Tabella Upcycling &amp; Effetto Ancore Dense</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Modello (Qwen3.5-0.8B)</th>
+            <th>HBM</th>
+            <th>S1 Cos</th>
+            <th>WT2 (S1&rarr;S2)</th>
+            <th>Avg4</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Dense Teacher</td>
+            <td class="mono">1.00&times;</td>
+            <td class="mono">&mdash;</td>
+            <td class="mono"><strong>19.09</strong></td>
+            <td class="mono"><strong>64.67%</strong></td>
+          </tr>
+          <tr class="hl-green">
+            <td>hybrid_3to1_r512</td>
+            <td class="mono">2.10&times;</td>
+            <td class="mono">0.705</td>
+            <td class="mono">138.8 &rarr; <strong>73.15</strong></td>
+            <td class="mono"><strong>50.83%</strong></td>
+          </tr>
+          <tr>
+            <td>all24_moe_r512</td>
+            <td class="mono">3.36&times;</td>
+            <td class="mono">0.699</td>
+            <td class="mono">467.5 &rarr; 147.96</td>
+            <td class="mono">44.33%</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Risultato chiave:</strong> a parit&agrave; di cosine per-layer (<code>0.705</code> vs <code>0.699</code>), le 6 ancore Dense tagliano la WikiText-2 PPL di <strong>3.37&times; dopo Stage 1</strong> e <strong>2.02&times; dopo Stage 2</strong>, recuperando gi&agrave; il <strong>78.6% dell'Avg4</strong> (89% su PIQA) con appena 1.23M token di KL (ancora in forte discesa a <code>kl=0.325</code>).
+      </div>
+      <p style="margin-top:8px; font-size:11.8px; color:var(--muted);">
+        <strong>Nota su Qwen3.5-9B &amp; Granite-1B:</strong> i pesi degli esperti pre-addestrati sono quasi ortogonali (SVD zero-training distrugge la PPL). Con Stage-1 layer-wise su 9B (Group 0: <code>cos=0.826</code>), il 100% MoE soffre di error compounding su 32 layer; l'architettura <strong>Hybrid 3:1</strong> risolve proprio questo collo di bottiglia.
+      </p>
+    </div>
+  </section>
+
+  <!-- TAKEAWAYS -->
+  <section>
+    <h2><span class="num">06</span> Conclusioni &amp; Prossimi Passi</h2>
+    <div class="takeaways">
+      <div class="tk">
+        <strong>1. Il pool condiviso &egrave; il vero motore</strong>
+        Non &egrave; il low-rank n&eacute; il solo routing fine-grained: condividere una piccola base in L2 (<code>1.4–6 MB</code>) porta -5.4 PPL a parit&agrave; di HBM e <strong>3.45&times; speedup</strong> in decode Triton.
+      </div>
+      <div class="tk">
+        <strong>2. No-Window &amp; High-Rank vincono</strong>
+        Eliminare la sliding window riduce il pool a 1.4 MB, migliora la PPL (50.69 vs 51.36) e triplica il throughput di training (34.1k tok/s). Rank pi&ugrave; alti (<code>r=256–512</code>) saturano meglio i Tensor Core.
+      </div>
+      <div class="tk">
+        <strong>3. Hybrid 3:1 per l'Upcycling LLM</strong>
+        Alternare 3 layer Shared-Pool MoE con 1 ancora Dense FFN abbatte l'error compounding (2&times; PPL migliore) e scala naturalmente a modelli da 9B+ con 15–30M token di KL distillation.
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Shared-Pool MoE Research Log &middot; Workspace: shared-moe</span>
+    <span>Self-contained HTML (print-ready A4 / blog embed)</span>
+  </footer>
+
+</article>
+</body>
+</html>

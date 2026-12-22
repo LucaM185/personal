@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Luca Miglioli</title>
-  <meta name="description" content="Luca Miglioli: workflow software for manufacturing companies, a head-up display for light aircraft, talks, and photography.">
+  <meta name="description" content="Luca Miglioli: workflow software for manufacturing companies, LLM inference research, a head-up display for light aircraft, talks, and photography.">
   <meta name="theme-color" content="#111820">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css">
@@ -16,12 +16,13 @@
     <div class="header-inner">
       <a class="logo" href="index.html">
         <span class="logo-name"><em>L</em>UCA MIGLIOLI</span>
-        <span class="logo-tag">Software · Photography</span>
+        <span class="logo-tag">Software · Research</span>
       </a>
       <nav class="nav" id="site-nav" aria-label="Primary">
         <a class="nav-link" href="brand/index.html">Industrial workflows</a>
-        <a class="nav-link" href="portfolio/index.html">Photography</a>
+        <a class="nav-link" href="research/index.html">Research</a>
         <a class="nav-link" href="talks/index.html">Talks</a>
+        <a class="nav-link" href="portfolio/index.html">Photography</a>
         <a class="nav-link" href="#contact">Contact</a>
       </nav>
       <div class="header-actions">
@@ -37,17 +38,17 @@
       <div class="waves" aria-hidden="true"></div>
       <div class="hero-inner">
         <h1>The reliability you need, with an eye for design.</h1>
-        <p class="hero-scope">Manufacturing software · Rockwell PLC · Avionics · Talks · Photography</p>
+        <p class="hero-scope">Manufacturing software · Rockwell PLC · LLM research · Avionics · Talks · Photography</p>
       </div>
     </section>
 
     <section class="section" aria-labelledby="sites-title">
-      <div class="wrap">
+      <div class="wrap carousel-wrap">
         <div class="section-head section-head--compact">
           <p class="kicker">Projects</p>
-          <h2 id="sites-title">Three sides, one person.</h2>
+          <h2 id="sites-title">Four sides, one person.</h2>
         </div>
-        <div class="cards">
+        <div class="cards cards--carousel" data-carousel tabindex="0" role="region" aria-label="Projects, scroll sideways for more">
           <a class="card" href="brand/index.html">
             <figure class="photo">
               <img src="brand/images/studio-5000-l5x-automation.webp" alt="Studio 5000 L5X automation interface" decoding="async" data-rotate="image" data-pool="projects">
@@ -60,16 +61,16 @@
               <span class="more">Open site ›</span>
             </div>
           </a>
-          <a class="card" href="portfolio/index.html">
+          <a class="card" href="research/index.html">
             <figure class="photo">
-              <img src="portfolio/images/02.jpg" alt="Lake shore at dusk under a pink sky, mountains in the distance" decoding="async" data-rotate="image" data-pool="photos">
-              <span class="photo-fallback">Photography</span>
+              <img src="research/images/lowrank-logit-draft.webp" alt="Bar chart of LM-head memory read per token, from 508.6 MB down to 20.1 MB" decoding="async">
+              <span class="photo-fallback">Research</span>
             </figure>
             <div class="card-body">
-              <span class="tag">02 · Photography</span>
-              <h3>LUCAM185 photo portfolio</h3>
-              <p>Landscapes, motorsport, and small things in the grass.</p>
-              <span class="more">Open portfolio ›</span>
+              <span class="tag">02 · Research</span>
+              <h3>Making LLM inference less memory-bound</h3>
+              <p>Experiments that cut how many bytes a model reads per generated token: sparse projections, logit drafting, shared-pool experts.</p>
+              <span class="more">Read the notes ›</span>
             </div>
           </a>
           <a class="card" href="talks/index.html">
@@ -84,7 +85,20 @@
               <span class="more">See talks ›</span>
             </div>
           </a>
+          <a class="card" href="portfolio/index.html">
+            <figure class="photo">
+              <img src="portfolio/images/02.jpg" alt="Lake shore at dusk under a pink sky, mountains in the distance" decoding="async" data-rotate="image" data-pool="photos">
+              <span class="photo-fallback">Photography</span>
+            </figure>
+            <div class="card-body">
+              <span class="tag">04 · Photography</span>
+              <h3>LUCAM185 photo portfolio</h3>
+              <p>Landscapes, motorsport, and small things in the grass.</p>
+              <span class="more">Open portfolio ›</span>
+            </div>
+          </a>
         </div>
+        <div class="carousel-dots" data-carousel-dots role="group" aria-label="Projects in view"></div>
       </div>
     </section>
 
@@ -153,7 +167,7 @@
       <div class="waves" aria-hidden="true"></div>
       <div class="wrap cta-row">
         <div>
-          <h2>Have a workflow to fix, or a photo to talk about?</h2>
+          <h2>Have a workflow to fix, or research to talk about?</h2>
           <p>Write to lucamig2004@gmail.com.</p>
         </div>
         <a class="btn btn-solid" href="mailto:lucamig2004@gmail.com"><span class="btn-chev" aria-hidden="true">›</span> Email me</a>
@@ -166,9 +180,9 @@
       <div>
         <a class="logo logo-light" href="index.html">
           <span class="logo-name"><em>L</em>UCA MIGLIOLI</span>
-          <span class="logo-tag">Software · Photography</span>
+          <span class="logo-tag">Software · Research</span>
         </a>
-        <p class="footer-blurb">Workflow software for manufacturing companies, avionics, talks, and photography.</p>
+        <p class="footer-blurb">Workflow software for manufacturing companies, LLM research, avionics, talks, and photography.</p>
       </div>
       <div class="footer-col">
         <p class="footer-label">Industrial workflows</p>
@@ -178,13 +192,14 @@
         <a href="brand/contact.html">Contact</a>
       </div>
       <div class="footer-col">
+        <p class="footer-label">Research &amp; talks</p>
+        <a href="research/index.html">Research notes</a>
+        <a href="talks/index.html">All talks</a>
+      </div>
+      <div class="footer-col">
         <p class="footer-label">Photography</p>
         <a href="portfolio/index.html">Portfolio</a>
         <a href="https://www.instagram.com/luca_miglioli">Instagram</a>
-      </div>
-      <div class="footer-col">
-        <p class="footer-label">Talks</p>
-        <a href="talks/index.html">All talks</a>
       </div>
       <div class="footer-col">
         <p class="footer-label">Contact</p>
@@ -200,5 +215,6 @@
 
   <script src="js/main.js"></script>
   <script src="js/showcase.js"></script>
+  <script src="js/carousel.js"></script>
 </body>
 </html>

@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sparse Shared Basis for Gated DeltaNet — Experiment Note</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --orange: #d97706;
+      --red: #dc2626;
+      --purple: #7c3aed;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --border: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #60a5fa;
+        --green: #4ade80;
+        --green-soft: rgba(74, 222, 128, 0.14);
+        --orange: #fbbf24;
+        --red: #f87171;
+        --purple: #a78bfa;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px 44px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    article {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+    }
+    .kpi-val {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .kpi-lbl {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    h2 {
+      font-size: 15px;
+      margin: 18px 0 8px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+    p { margin: 0 0 8px; color: var(--text); }
+    .muted { color: var(--muted); }
+    .eq-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      margin: 8px 0 12px;
+      overflow-x: auto;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 10px 0 14px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 12px 10px;
+      min-width: 0;
+    }
+    .panel-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      margin: 0 0 2px;
+    }
+    .panel-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+    svg.chart {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .tooltip {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 16px;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin: 8px 0 12px;
+    }
+    th, td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    tr.highlight { background: var(--green-soft); font-weight: 600; }
+    .bullets {
+      margin: 6px 0 10px;
+      padding-left: 18px;
+    }
+    .bullets li { margin-bottom: 4px; }
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    footer {
+      margin-top: 16px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    @media (max-width: 720px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { padding: 0; background: #fff; color: #0f172a; font-size: 11px; }
+      .panel, .kpi, .eq-box { break-inside: avoid; }
+      @page { size: A4; margin: 12mm; }
+    }
+  </style>
+</head>
+<body>
+<nav aria-label="Back" style="max-width:960px;margin:0 auto 14px;font:600 13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"><a href="index.html" style="color:inherit;opacity:.7;text-decoration:none;">‹ Research · Luca Miglioli</a></nav>
+<article>
+  <header>
+    <div class="eyebrow">Architecture Research Note · HBM-Bandwidth-Bound LLMs</div>
+    <h1>Sparse Shared Basis Projections for Gated DeltaNet</h1>
+    <p class="subtitle">
+      Replacing independent <code>Q, K, V, g</code> linear maps with an MoE-routed overcomplete shared basis + always-on core:
+      controlled 4-layer ablations (FineWeb-Edu, 32.8M tokens) and activation-transfer surgery on <strong>Qwen3.5-0.8B</strong>.
+    </p>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-val" style="color: var(--green);">4.839 <span style="font-size:12px;font-weight:500;">(+0.023)</span></div>
+      <div class="kpi-lbl">v3 Val Loss vs 4.816 Dense DeltaNet (beats Std Attn 4.858)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val" style="color: var(--accent);">2.4× – 4.8×</div>
+      <div class="kpi-lbl">Active Q,K,V,g parameter reduction (contiguous blocks)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val" style="color: var(--purple);">108.5M</div>
+      <div class="kpi-lbl">Active params cut from Qwen3.5-0.8B (3.56× on Q,K,V,z)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val" style="color: var(--orange);">85%</div>
+      <div class="kpi-lbl">ASVD shock recovered in 3.2M tokens (~$0.06 GPU cost)</div>
+    </div>
+  </section>
+
+  <h2><span class="num">1</span> The Idea: Always-On Shared Core + Contiguous MoE Basis</h2>
+  <p>
+    In Gated DeltaNet, computing <code>Q, K, V, g</code> via four independent dense projections dominates mixer memory traffic during decoding.
+    Instead of a fixed low-rank bottleneck or scattered element-wise top-<em>k</em> (which breaks HBM coalescing and bloats the router),
+    we combine an <strong>always-on dense shared core</strong> (anchoring DeltaNet's recurrent <code>Q, K</code> addressing space) with
+    <strong>top-<em>k</em> contiguous routed basis blocks</strong>, while keeping the output projection <code>O</code> dense:
+  </p>
+  <div class="eq-box">
+    y_m(x) = (x · B_core) · A_{m,core}  +  ∑_{e ∈ TopK(R(x))} σ(R(x)_e) · (x · B_e) · A_{m,e},    m ∈ {Q, K, V, g}
+  </div>
+
+  <h2><span class="num">2</span> Controlled 4-Layer Ablation (FineWeb-Edu, 32.8M Tokens, Identical Seed)</h2>
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-title">Pareto Frontier: Active Mixer Params vs. Val Loss</div>
+      <div class="panel-sub">4 layers, d=384, 6 heads · Dashed green = Close-to-Lossless Target (≤ 4.841)</div>
+      <svg id="svg-pareto" class="chart" viewBox="0 0 460 250"></svg>
+      <div id="tip-pareto" class="tooltip">Hover any point for exact metrics</div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">v3 Hybrid Core Training &amp; Validation Loss</div>
+      <div class="panel-sub">64 dense core + top-2×32 routed (393k/L) · Layer-wise MSE + annealed KL at step 1000</div>
+      <svg id="svg-curve" class="chart" viewBox="0 0 460 250"></svg>
+      <div id="tip-curve" class="tooltip">Hover chart for step-by-step Train CE / Val Loss</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Run</th>
+        <th>Mixer Design (4L, d=384)</th>
+        <th class="num">Active Mixer/L</th>
+        <th class="num">Val Loss</th>
+        <th class="num">Δ vs Orig</th>
+        <th class="num">Val PPL</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>2_deltanet</code></td>
+        <td>Dense Gated DeltaNet (Teacher)</td>
+        <td class="num">737k (1.00×)</td>
+        <td class="num">4.8161</td>
+        <td class="num">0.000</td>
+        <td class="num">123.48</td>
+      </tr>
+      <tr class="highlight">
+        <td><code>v3_hybrid_core</code> ★</td>
+        <td>64 Core + Top-2×32 Routed Q,K,V,g + Dense O (Annealed Distill)</td>
+        <td class="num">393k (1.88×)</td>
+        <td class="num">4.8394</td>
+        <td class="num">+0.023</td>
+        <td class="num">126.39</td>
+      </tr>
+      <tr>
+        <td><code>1_attn</code></td>
+        <td>Standard Causal Attention (RoPE, reference)</td>
+        <td class="num">590k (1.25×)</td>
+        <td class="num">4.8575</td>
+        <td class="num">+0.041</td>
+        <td class="num">128.70</td>
+      </tr>
+      <tr>
+        <td><code>v2_2_block_vg</code></td>
+        <td>Dense Q,K,O + Block-Sparse V,g (Distilled)</td>
+        <td class="num">516k (1.43×)</td>
+        <td class="num">4.8995</td>
+        <td class="num">+0.083</td>
+        <td class="num">134.23</td>
+      </tr>
+      <tr>
+        <td><code>v2_3_block_qkvg</code></td>
+        <td>Block-Sparse Q,K,V,g (16×32, top-2) + Dense O (Distilled)</td>
+        <td class="num">270k (2.73×)</td>
+        <td class="num">4.9352</td>
+        <td class="num">+0.119</td>
+        <td class="num">139.10</td>
+      </tr>
+      <tr>
+        <td><code>3_dense_basis</code></td>
+        <td>Iso-Active Dense Shared Basis (r=64, O dense)</td>
+        <td class="num">270k (2.73×)</td>
+        <td class="num">4.9645</td>
+        <td class="num">+0.148</td>
+        <td class="num">143.24</td>
+      </tr>
+      <tr>
+        <td><code>5_sparse_vgo</code></td>
+        <td>Dense Q,K + Elem-Sparse V,g,<strong>O</strong> (Scratch — O bottleneck)</td>
+        <td class="num">418k (1.76×)</td>
+        <td class="num">5.1024</td>
+        <td class="num">+0.286</td>
+        <td class="num">164.42</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <ul class="bullets">
+    <li><strong>Never bottleneck <code>O</code>:</strong> Sparsifying the output projection (<code>5_sparse_vgo</code>: 5.102) choked multi-head recombination and performed worst despite more active params than <code>4_sparse_all</code> (5.007).</li>
+    <li><strong>Contiguous blocks + distillation beat iso-active dense:</strong> <code>v2_3</code> (4.935) outperformed the iso-active dense bottleneck <code>3_dense_basis</code> (4.965) with a 48× smaller router and HBM-coalesced tiles.</li>
+    <li><strong>Always-on core + annealed layer-wise distillation crosses the lossless line:</strong> Lifting active rank to 128 (64 core + 2×32 routed) and annealing KL/layer-MSE reached <strong>4.8394</strong>—inside the <code>4.841</code> (+2.5% PPL) target and ahead of Standard Attention (4.858) at 1.5× fewer mixer weights.</li>
+  </ul>
+
+  <h2><span class="num">3</span> Real-Model Surgery: Qwen3.5-0.8B (18 GatedDeltaNet + 6 Full Attn Layers)</h2>
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-title">Qwen3.5-0.8B Recovery Trajectory (FineWeb-Edu Val PPL)</div>
+      <div class="panel-sub">1024 → 8192 Q,K,V,z cut 3.56× (core=128 + top-2×64) · Only 3.2M healing tokens</div>
+      <svg id="svg-qwen" class="chart" viewBox="0 0 460 220"></svg>
+      <div id="tip-qwen" class="tooltip">Original PPL 19.17 → ASVD 177.8 → Block-of-4 48.5 → E2E KL 27.1</div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Surgery Protocol &amp; Honest Takeaways</div>
+      <div class="panel-sub">35 min on 1× RTX A4000 (~$0.06) · Embeddings, MLPs, O, and Full Attn 100% frozen</div>
+      <ul class="bullets" style="margin-top:6px; font-size:12.5px;">
+        <li><strong>Why Qwen3.5-0.8B fits:</strong> Each of its 18 DeltaNet layers expands <code>1024 → 8192</code> (151M params in <code>Q,K,V,z</code> alone). Replacing them with 256 active shared-basis dims saves <strong>108.5M active params</strong> (<strong>3.56×</strong> on <code>Q,K,V,z</code>, <strong>2.35×</strong> full mixer).</li>
+        <li><strong>Block-of-4 distillation works:</strong> Training each <code>[3×DeltaNet + 1×FullAttn]</code> macro-block jointly (64s/block) dropped PPL from <strong>177.8 → 48.45</strong> before any end-to-end training.</li>
+        <li><strong>Current status (honest):</strong> After 1.64M E2E tokens, val loss hit <strong>3.299</strong> (PPL 27.09, <strong>+0.346 nats</strong> vs 2.953)—85% of the ASVD shock closed, but greedy decoding still loops.</li>
+        <li><strong>Path to usable parity:</strong> Extrapolating the <code>N<sup>−0.39</sup></code> E2E curve, unfreezing <code>out_proj</code>/<code>conv1d</code> + LoRA-MLP and healing for <strong>50M–250M mixed prose+code+chat tokens</strong> with <code>fla</code> kernels reaches PPL ~19.8–20.5 (~1–4h on 1× 4090/5090, ~$1–3).</li>
+      </ul>
+    </div>
+  </div>
+
+  <footer>
+    <span>Code, configs &amp; logs: <a href="https://github.com/LucaM185/sparse-basis-deltanet" target="_blank">github.com/LucaM185/sparse-basis-deltanet</a></span>
+    <span>Tip: Print / Save as PDF (A4) for a clean 1-page research brief</span>
+  </footer>
+</article>
+
+<script>
+  function el(tag, attrs = {}, text = null) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== null) n.textContent = text;
+    return n;
+  }
+
+  // ---- 1. Pareto Frontier SVG ----
+  (function drawPareto() {
+    const svg = document.getElementById('svg-pareto');
+    const tip = document.getElementById('tip-pareto');
+    const W = 460, H = 250, pad = { l: 46, r: 16, t: 14, b: 36 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const xMin = 220, xMax = 780, yMin = 4.79, yMax = 5.13;
+    const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+    const sy = y => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph;
+
+    [4.80, 4.85, 4.90, 4.95, 5.00, 5.05, 5.10].forEach(y => {
+      const py = sy(y);
+      svg.appendChild(el('line', { x1: pad.l, y1: py, x2: W - pad.r, y2: py, stroke: 'var(--border)', 'stroke-width': 1 }));
+      svg.appendChild(el('text', { x: pad.l - 6, y: py + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10.5 }, y.toFixed(2)));
+    });
+    [270, 400, 520, 650, 740].forEach(x => {
+      const px = sx(x);
+      svg.appendChild(el('line', { x1: px, y1: pad.t, x2: px, y2: pad.t + ph, stroke: 'var(--border)', 'stroke-width': 1, 'stroke-opacity': 0.5 }));
+      svg.appendChild(el('text', { x: px, y: pad.t + ph + 15, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10.5 }, `${x}k`));
+    });
+
+    // Lossless zone
+    const yT = sy(4.841), yB = sy(4.8161);
+    svg.appendChild(el('rect', { x: pad.l, y: yT, width: pw, height: Math.max(2, yB - yT), fill: 'var(--green)', 'fill-opacity': 0.14 }));
+    svg.appendChild(el('line', { x1: pad.l, y1: yT, x2: W - pad.r, y2: yT, stroke: 'var(--green)', 'stroke-width': 1.5, 'stroke-dasharray': '5,3' }));
+    svg.appendChild(el('text', { x: pad.l + 4, y: yT - 4, fill: 'var(--green)', 'font-size': 10.5, 'font-weight': 700 }, 'Close-to-lossless ≤ 4.841'));
+
+    const pts = [
+      { n: 'Dense DeltaNet', s: 'DeltaNet', x: 737.3, y: 4.8161, ppl: 123.5, c: 'var(--muted)', dx: -8, dy: -8, a: 'end', r: 5.5 },
+      { n: 'v3 Hybrid Core Q,K,V,g (Distill)', s: 'v3 Hybrid ★', x: 393.2, y: 4.8394, ppl: 126.4, c: 'var(--accent)', dx: 8, dy: -5, a: 'start', r: 6.5 },
+      { n: 'Standard Attn (RoPE)', s: 'Std Attn', x: 589.8, y: 4.8575, ppl: 128.7, c: 'var(--purple)', dx: 8, dy: 4, a: 'start', r: 5 },
+      { n: 'v2_2 Block-Sparse V,g (Distill)', s: 'v2 Block V,g', x: 516.1, y: 4.8995, ppl: 134.2, c: 'var(--green)', dx: 8, dy: 4, a: 'start', r: 5 },
+      { n: 'v2_3 Block-Sparse Q,K,V,g (Distill)', s: 'v2 Block QKVg', x: 270.3, y: 4.9352, ppl: 139.1, c: 'var(--green)', dx: 8, dy: -4, a: 'start', r: 5 },
+      { n: 'Dense Shared Basis (r=64)', s: 'Dense Basis', x: 270.3, y: 4.9645, ppl: 143.2, c: 'var(--muted)', dx: 8, dy: 4, a: 'start', r: 4.5 },
+      { n: 'v2_1 Block-Sparse V,g (Scratch)', s: 'V,g scratch', x: 516.1, y: 4.9892, ppl: 146.8, c: 'var(--orange)', dx: 8, dy: 4, a: 'start', r: 4.5 },
+      { n: 'Elem-Sparse Q,K,V,g (Scratch)', s: 'Elem QKVg', x: 270.3, y: 5.0066, ppl: 149.4, c: 'var(--orange)', dx: 8, dy: 11, a: 'start', r: 4.5 },
+      { n: 'Elem-Sparse V,g,O (Scratch)', s: 'Sparse V,g,O', x: 417.8, y: 5.1024, ppl: 164.4, c: 'var(--red)', dx: 8, dy: 4, a: 'start', r: 5 }
+    ];
+
+    pts.forEach(p => {
+      const cx = sx(p.x), cy = sy(p.y);
+      const g = el('g', { style: 'cursor:pointer;' });
+      const c = el('circle', { cx, cy, r: p.r, fill: p.c, stroke: 'var(--bg)', 'stroke-width': 1.5 });
+      const t = el('text', {
+        x: cx + p.dx, y: cy + p.dy, 'text-anchor': p.a,
+        fill: p.s.includes('★') ? 'var(--text)' : 'var(--muted)',
+        'font-size': 10.5, 'font-weight': p.s.includes('★') ? 700 : 500
+      }, `${p.s} (${p.y.toFixed(3)})`);
+      g.appendChild(c); g.appendChild(t);
+      g.addEventListener('mouseenter', () => {
+        c.setAttribute('r', p.r + 2);
+        tip.textContent = `${p.n}: loss ${p.y.toFixed(4)} · PPL ${p.ppl} · ${p.x.toFixed(0)}k/L (${(737.3/p.x).toFixed(2)}× cut)`;
+      });
+      g.addEventListener('mouseleave', () => {
+        c.setAttribute('r', p.r);
+        tip.textContent = 'Hover any point for exact metrics';
+      });
+      svg.appendChild(g);
+    });
+
+    svg.appendChild(el('text', { x: pad.l + pw / 2, y: H - 4, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10.5 }, 'Active Mixer Params / Layer (lower = less HBM BW)'));
+  })();
+
+  // ---- 2. v3 Training & Val Curve SVG ----
+  (function drawCurve() {
+    const svg = document.getElementById('svg-curve');
+    const tip = document.getElementById('tip-curve');
+    const W = 460, H = 250, pad = { l: 42, r: 16, t: 14, b: 36 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const xMin = 100, xMax = 2000, yMin = 4.58, yMax = 6.80;
+    const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+    const sy = y => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph;
+
+    [4.6, 5.0, 5.4, 5.8, 6.2, 6.6].forEach(y => {
+      const py = sy(y);
+      svg.appendChild(el('line', { x1: pad.l, y1: py, x2: W - pad.r, y2: py, stroke: 'var(--border)', 'stroke-width': 1 }));
+      svg.appendChild(el('text', { x: pad.l - 6, y: py + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10.5 }, y.toFixed(1)));
+    });
+    [250, 500, 1000, 1500, 2000].forEach(x => {
+      const px = sx(x);
+      svg.appendChild(el('line', { x1: px, y1: pad.t, x2: px, y2: pad.t + ph, stroke: 'var(--border)', 'stroke-width': 1, 'stroke-opacity': 0.5 }));
+      svg.appendChild(el('text', { x: px, y: pad.t + ph + 15, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10.5 }, `${x}`));
+    });
+
+    const TRAIN = [
+      [100,6.721],[150,6.381],[200,6.169],[250,5.890],[300,5.679],[350,5.551],[400,5.593],
+      [450,5.424],[500,5.292],[550,5.333],[600,5.238],[650,5.110],[700,5.118],[750,5.193],
+      [800,5.214],[850,5.054],[900,4.930],[950,4.952],[1000,4.987],[1050,4.874],[1100,4.968],
+      [1150,4.888],[1200,4.754],[1250,4.792],[1300,4.986],[1350,4.797],[1400,4.762],[1450,4.753],
+      [1500,4.795],[1550,4.736],[1600,4.853],[1650,4.678],[1700,4.692],[1750,4.684],[1800,4.730],
+      [1850,4.736],[1900,4.595],[1950,4.653],[2000,4.748]
+    ];
+    const VAL_V3 = [[250,5.959],[500,5.418],[750,5.178],[1000,5.055],[1250,4.973],[1500,4.909],[1750,4.865],[2000,4.839]];
+    const VAL_DN = [[250,5.985],[500,5.488],[750,5.238],[1000,5.090],[1250,4.975],[1500,4.896],[1750,4.845],[2000,4.816]];
+
+    // Anneal marker
+    const x1k = sx(1000);
+    svg.appendChild(el('line', { x1: x1k, y1: pad.t, x2: x1k, y2: pad.t + ph, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3,3' }));
+    svg.appendChild(el('text', { x: x1k + 5, y: pad.t + 12, fill: 'var(--muted)', 'font-size': 10 }, 'KL anneal starts'));
+
+    // Lossless target
+    const yT = sy(4.841);
+    svg.appendChild(el('line', { x1: pad.l, y1: yT, x2: W - pad.r, y2: yT, stroke: 'var(--green)', 'stroke-width': 1.3, 'stroke-dasharray': '5,3' }));
+
+    // Train CE raw + EMA
+    svg.appendChild(el('polyline', { points: TRAIN.map(p => `${sx(p[0])},${sy(p[1])}`).join(' '), fill: 'none', stroke: 'var(--orange)', 'stroke-width': 1.3, 'stroke-opacity': 0.45 }));
+    let ema = TRAIN[0][1];
+    const EMA = TRAIN.map((p, i) => { ema = i === 0 ? p[1] : 0.35 * p[1] + 0.65 * ema; return [p[0], ema]; });
+    svg.appendChild(el('polyline', { points: EMA.map(p => `${sx(p[0])},${sy(p[1])}`).join(' '), fill: 'none', stroke: 'var(--orange)', 'stroke-width': 1.8 }));
+
+    // Dense DeltaNet val & v3 val
+    svg.appendChild(el('polyline', { points: VAL_DN.map(p => `${sx(p[0])},${sy(p[1])}`).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.8, 'stroke-dasharray': '4,3' }));
+    svg.appendChild(el('polyline', { points: VAL_V3.map(p => `${sx(p[0])},${sy(p[1])}`).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.4 }));
+    VAL_V3.forEach(p => svg.appendChild(el('circle', { cx: sx(p[0]), cy: sy(p[1]), r: 3.2, fill: 'var(--accent)', stroke: 'var(--bg)', 'stroke-width': 1.2 })));
+
+    // Inline mini legend
+    svg.appendChild(el('text', { x: W - pad.r - 4, y: pad.t + 14, 'text-anchor': 'end', fill: 'var(--accent)', 'font-size': 10.5, 'font-weight': 700 }, '— v3 Val (4.839)'));
+    svg.appendChild(el('text', { x: W - pad.r - 4, y: pad.t + 28, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10.5 }, '-- Dense DeltaNet (4.816)'));
+    svg.appendChild(el('text', { x: W - pad.r - 4, y: pad.t + 42, 'text-anchor': 'end', fill: 'var(--orange)', 'font-size': 10.5 }, '— v3 Train CE'));
+
+    const hit = el('rect', { x: pad.l, y: pad.t, width: pw, height: ph, fill: 'transparent', style: 'cursor:crosshair;' });
+    hit.addEventListener('mousemove', e => {
+      const rect = svg.getBoundingClientRect();
+      const mx = ((e.clientX - rect.left) / rect.width) * W;
+      const st = xMin + ((mx - pad.l) / pw) * (xMax - xMin);
+      let best = TRAIN[0], bd = Infinity;
+      for (const p of TRAIN) { const d = Math.abs(p[0] - st); if (d < bd) { bd = d; best = p; } }
+      const v3m = VAL_V3.find(v => v[0] === best[0]);
+      tip.textContent = `Step ${best[0]}: Train CE ${best[1].toFixed(3)}${v3m ? ` · v3 Val ${v3m[1].toFixed(3)}` : ''}`;
+    });
+    hit.addEventListener('mouseleave', () => { tip.textContent = 'Hover chart for step-by-step Train CE / Val Loss'; });
+    svg.appendChild(hit);
+
+    svg.appendChild(el('text', { x: pad.l + pw / 2, y: H - 4, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10.5 }, 'Training Step (step 2000 = 32.8M tokens)'));
+  })();
+
+  // ---- 3. Qwen3.5-0.8B Surgery Recovery Bar Chart ----
+  (function drawQwen() {
+    const svg = document.getElementById('svg-qwen');
+    const tip = document.getElementById('tip-qwen');
+    const W = 460, H = 220, pad = { l: 42, r: 16, t: 16, b: 44 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+    const stages = [
+      { label: 'Original', sub: '0.8B Dense', ppl: 19.17, loss: 2.953, c: 'var(--green)' },
+      { label: 'Post-ASVD', sub: '0 tok', ppl: 177.80, loss: 5.181, c: 'var(--red)' },
+      { label: 'Block-of-4', sub: '1.8M tok', ppl: 48.45, loss: 3.881, c: 'var(--orange)' },
+      { label: 'E2E s200', sub: '+0.8M tok', ppl: 30.21, loss: 3.408, c: 'var(--accent)' },
+      { label: 'E2E s400', sub: '+1.6M tok', ppl: 27.09, loss: 3.299, c: 'var(--accent)' }
+    ];
+
+    // Log-ish or Val Loss scale (Val Loss 2.5 .. 5.4 is clean and linear!)
+    const yMin = 2.6, yMax = 5.5;
+    const sy = y => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph;
+
+    [3.0, 3.5, 4.0, 4.5, 5.0, 5.5].forEach(y => {
+      const py = sy(y);
+      svg.appendChild(el('line', { x1: pad.l, y1: py, x2: W - pad.r, y2: py, stroke: 'var(--border)', 'stroke-width': 1 }));
+      svg.appendChild(el('text', { x: pad.l - 6, y: py + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10.5 }, y.toFixed(1)));
+    });
+
+    // Original baseline dashed line
+    const yOrig = sy(2.9534);
+    svg.appendChild(el('line', { x1: pad.l, y1: yOrig, x2: W - pad.r, y2: yOrig, stroke: 'var(--green)', 'stroke-width': 1.3, 'stroke-dasharray': '5,3' }));
+
+    const bw = 50, gap = (pw - stages.length * bw) / (stages.length + 1);
+    stages.forEach((st, i) => {
+      const x = pad.l + gap + i * (bw + gap);
+      const y = sy(st.loss);
+      const h = pad.t + ph - y;
+      const g = el('g', { style: 'cursor:pointer;' });
+      const r = el('rect', { x, y, width: bw, height: h, rx: 4, fill: st.c, 'fill-opacity': 0.85 });
+      g.appendChild(r);
+      g.appendChild(el('text', { x: x + bw / 2, y: y - 5, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': 10.5, 'font-weight': 700 }, st.loss.toFixed(2)));
+      g.appendChild(el('text', { x: x + bw / 2, y: pad.t + ph + 14, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': 10.5, 'font-weight': 600 }, st.label));
+      g.appendChild(el('text', { x: x + bw / 2, y: pad.t + ph + 28, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10 }, st.sub));
+      g.addEventListener('mouseenter', () => {
+        r.setAttribute('fill-opacity', 1.0);
+        tip.textContent = `${st.label} (${st.sub}): Val Loss ${st.loss.toFixed(4)} · Val PPL ${st.ppl.toFixed(2)}`;
+      });
+      g.addEventListener('mouseleave', () => {
+        r.setAttribute('fill-opacity', 0.85);
+        tip.textContent = 'Original PPL 19.17 → ASVD 177.8 → Block-of-4 48.5 → E2E KL 27.1';
+      });
+      svg.appendChild(g);
+    });
+
+    svg.appendChild(el('text', { x: 13, y: pad.t + ph / 2, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10.5, transform: `rotate(-90 13 ${pad.t + ph / 2})` }, 'Val Loss'));
+  })();
+</script>
+</body>
+</html>

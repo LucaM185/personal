@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research · Luca Miglioli</title>
+  <meta name="description" content="Research notes by Luca Miglioli on making LLM inference less memory-bound: sparse projections, low-rank logit drafting and shared-pool mixture of experts.">
+  <meta name="theme-color" content="#111820">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/styles.css">
+  <link rel="stylesheet" href="../css/hub.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="logo" href="../index.html">
+        <span class="logo-name"><em>L</em>UCA MIGLIOLI</span>
+        <span class="logo-tag">Software · Research</span>
+      </a>
+      <nav class="nav" id="site-nav" aria-label="Primary">
+        <a class="nav-link" href="../brand/index.html">Industrial workflows</a>
+        <a class="nav-link" href="index.html" aria-current="page">Research</a>
+        <a class="nav-link" href="../talks/index.html">Talks</a>
+        <a class="nav-link" href="../portfolio/index.html">Photography</a>
+        <a class="nav-link" href="../index.html#contact">Contact</a>
+      </nav>
+      <div class="header-actions">
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <section class="page-hero band-dark">
+      <div class="waves" aria-hidden="true"></div>
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Research</span>
+        </nav>
+        <h1>Research</h1>
+        <p class="lede">Experiments on making LLM inference less memory-bound. When a model generates one token at a time, the GPU waits on memory far more than it computes, so every note here tries to read fewer bytes per token.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <!-- One <li class="talk"> per note, newest first. Thumbnails are plots from each note, in research/images/. -->
+        <ol class="talk-list" reversed>
+          <li class="talk">
+            <time class="talk-date" datetime="2026-12">December 2026</time>
+            <div class="talk-body">
+              <span class="tag">Mixture of experts · GPU kernels · Italian</span>
+              <h3>Shared-pool MoE: moving expert weights into L2 cache</h3>
+              <p>Each expert is factored through a weight pool shared across layers and small enough to stay in L2 cache, so decoding reads only small per-expert cores from GPU memory. A Triton kernel decodes 3.45× faster on an L4, and at equal memory bandwidth it beats a standard MoE by 5.4 perplexity points.</p>
+              <div class="talk-links">
+                <a href="shared-pool-moe.html">Read the note ›</a>
+              </div>
+            </div>
+            <a class="photo" href="shared-pool-moe.html">
+              <img src="images/shared-pool-moe.webp" alt="Scatter plot of perplexity against active parameters read from memory: the shared-pool variants sit lowest at about 12M parameters" loading="lazy" decoding="async">
+            </a>
+          </li>
+          <li class="talk">
+            <time class="talk-date" datetime="2026-12">December 2026</time>
+            <div class="talk-body">
+              <span class="tag">Inference · Qwen3.5-0.8B</span>
+              <h3>Cutting LM-head memory traffic by 25× with low-rank logit drafting</h3>
+              <p>A 15.9 MB INT4 draft head picks the likely next tokens, so only those rows of the 248k-token output layer are read from memory: 6.3× less traffic than an INT4 head and 25× less than BF16, with 99.99% top-1 recall. Training cost about $0.80 on one RTX 5090.</p>
+              <div class="talk-links">
+                <a href="lowrank-logit-draft.html">Read the note ›</a>
+              </div>
+            </div>
+            <a class="photo" href="lowrank-logit-draft.html">
+              <img src="images/lowrank-logit-draft.webp" alt="Bar chart of LM-head memory read per token: 508.6 MB for the full BF16 head against 20.1 MB for the draft with K=8,192" loading="lazy" decoding="async">
+            </a>
+          </li>
+          <li class="talk">
+            <time class="talk-date" datetime="2026-12">December 2026</time>
+            <div class="talk-body">
+              <span class="tag">Architecture · Gated DeltaNet</span>
+              <h3>Sparse shared basis projections for Gated DeltaNet</h3>
+              <p>Gated DeltaNet's four dense Q, K, V and gate projections are replaced with an always-on shared core plus a few routed basis blocks. With 1.9× fewer active mixer parameters it lands within 0.023 validation loss of dense DeltaNet, and on Qwen3.5-0.8B it recovers 85% of the compression loss in 3.2M tokens.</p>
+              <div class="talk-links">
+                <a href="sparse-basis-deltanet.html">Read the note ›</a>
+              </div>
+            </div>
+            <a class="photo" href="sparse-basis-deltanet.html">
+              <img src="images/sparse-basis-deltanet.webp" alt="Bar chart of Qwen3.5-0.8B validation loss: 2.95 original, 5.18 after compression, back down to 3.30 after 1.6M tokens of training" loading="lazy" decoding="async">
+            </a>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="cta-band band-dark" id="contact">
+      <div class="waves" aria-hidden="true"></div>
+      <div class="wrap cta-row">
+        <div>
+          <h2>Working on something similar?</h2>
+          <p>Write to lucamig2004@gmail.com.</p>
+        </div>
+        <a class="btn btn-solid" href="mailto:lucamig2004@gmail.com"><span class="btn-chev" aria-hidden="true">›</span> Email me</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="logo logo-light" href="../index.html">
+          <span class="logo-name"><em>L</em>UCA MIGLIOLI</span>
+          <span class="logo-tag">Software · Research</span>
+        </a>
+        <p class="footer-blurb">Workflow software for manufacturing companies, LLM research, avionics, talks, and photography.</p>
+      </div>
+      <div class="footer-col">
+        <p class="footer-label">Industrial workflows</p>
+        <a href="../brand/index.html">Home</a>
+        <a href="../brand/services.html">Services</a>
+        <a href="../brand/projects.html">Projects</a>
+        <a href="../brand/contact.html">Contact</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-label">Research &amp; talks</p>
+        <a href="index.html">Research notes</a>
+        <a href="../talks/index.html">All talks</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-label">Photography</p>
+        <a href="../portfolio/index.html">Portfolio</a>
+        <a href="https://www.instagram.com/luca_miglioli">Instagram</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-label">Contact</p>
+        <a href="mailto:lucamig2004@gmail.com">Email</a>
+        <a href="https://github.com/lucam185">GitHub</a>
+      </div>
+    </div>
+    <div class="wrap footer-base">
+      <span>© <span id="year"></span> Luca Miglioli</span>
+      <a href="mailto:lucamig2004@gmail.com">lucamig2004@gmail.com</a>
+    </div>
+  </footer>
+
+  <script src="../js/main.js"></script>
+</body>
+</html>

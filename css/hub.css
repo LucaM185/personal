@@ -102,3 +102,52 @@ img.is-fading,
   .talk { grid-template-columns: 1fr; gap: 12px; padding: 24px 0; }
   .talk .photo { grid-column: auto; }
 }
+
+/* Home: project cards carousel. Three cards keep their usual width inside the page
+   column; the row bleeds into the page margins, where the next card peeks in and
+   fades out. Drag, swipe or trackpad to scroll; it snaps to a card. js/carousel.js
+   adds mouse dragging, the dots and the 8 s rotation. */
+.carousel-wrap { container-type: inline-size; }
+.cards.cards--carousel {
+  --bleed: calc(50vw - 50cqw);            /* page margin beside the column */
+  --fade: min(var(--bleed), 170px);       /* how much of the next card shows */
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 40px) / 3);
+  margin-inline: calc(-1 * var(--bleed));
+  padding: 4px var(--bleed);              /* 4px: room for the card hover lift */
+  scroll-padding-inline: var(--bleed);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  cursor: grab;
+  -webkit-mask-image: linear-gradient(to right,
+    transparent calc(var(--bleed) - var(--fade)), #000 var(--bleed),
+    #000 calc(100% - var(--bleed)), transparent calc(100% - var(--bleed) + var(--fade)));
+          mask-image: linear-gradient(to right,
+    transparent calc(var(--bleed) - var(--fade)), #000 var(--bleed),
+    #000 calc(100% - var(--bleed)), transparent calc(100% - var(--bleed) + var(--fade)));
+}
+.cards--carousel::-webkit-scrollbar { display: none; }
+.cards--carousel > .card { scroll-snap-align: start; }
+.cards--carousel img { -webkit-user-drag: none; user-select: none; }
+.cards--carousel.is-dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.cards--carousel.is-dragging > .card { pointer-events: none; }
+.cards--carousel:focus-visible { outline: none; }
+.cards--carousel:focus-visible > .card { border-color: var(--primary); }
+
+.carousel-dots { display: flex; justify-content: center; gap: 2px; margin-top: 18px; }
+.carousel-dots:empty { display: none; }
+.carousel-dots button {
+  width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer;
+  display: grid; place-items: center;
+}
+.carousel-dots button::before {
+  content: ""; width: 7px; height: 7px; border-radius: 999px;
+  background: var(--secondary); transition: background-color 0.3s ease, transform 0.3s ease;
+}
+.carousel-dots button.is-lit::before { background: var(--primary); transform: scale(1.15); }
+
+/* Narrower screens: page margins are thin, so the next card peeks in inside the column */
+@media (max-width: 1080px) { .cards.cards--carousel { grid-auto-columns: 42%; } }
+@media (max-width: 720px)  { .cards.cards--carousel { grid-auto-columns: 82%; } }
