@@ -106,7 +106,7 @@ img.is-fading,
 /* Home: project cards carousel. Three cards keep their usual width inside the page
    column; the row bleeds into the page margins, where the next card peeks in and
    fades out. Drag, swipe or trackpad to scroll; it snaps to a card. js/carousel.js
-   adds mouse dragging, the dots and the 8 s rotation. */
+   adds mouse dragging, the dots and the 4 s rotation. */
 .carousel-wrap { container-type: inline-size; }
 .cards.cards--carousel {
   --bleed: calc(50vw - 50cqw);            /* page margin beside the column */

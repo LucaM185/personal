@@ -1,8 +1,9 @@
 // Home page project cards: one dot per card, lit while that card is in view,
 // mouse dragging (touch and trackpads scroll natively), and a step to the next
-// card every 8 seconds that pauses while the pointer or keyboard focus is on it.
+// card every 4 seconds that pauses while the pointer or keyboard focus is on it.
+// Clicking a card that only peeks in at the edge scrolls it into view instead of opening it.
 
-const ROTATE_MS = 8000;
+const ROTATE_MS = 4000;
 
 document.querySelectorAll("[data-carousel]").forEach((track) => {
   const cards = [...track.children];
@@ -123,6 +124,13 @@ document.querySelectorAll("[data-carousel]").forEach((track) => {
   track.addEventListener("pointerup", endDrag);
   track.addEventListener("pointercancel", endDrag);
   track.addEventListener("click", (e) => {
-    if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; }
+    if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; return; }
+    const i = cards.indexOf(e.target.closest("[data-carousel] > *"));
+    if (i >= 0 && !inView()[i]) {
+      e.preventDefault();
+      e.stopPropagation();
+      goTo(i);
+      restart();
+    }
   }, true);
 });
